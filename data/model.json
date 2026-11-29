@@ -1,0 +1,11 @@
+{
+  "application": "METROPOLIS",
+  "version": 1,
+  "description": "Справочные параметры текущей автономной модели. Приложение не загружает этот файл: для file:// параметры определены классическими JS-скриптами.",
+  "world": { "width": 2400, "height": 1800, "junctions": 140, "gridSpacing": 160, "seed": 47021 },
+  "simulation": { "fixedStepSeconds": 0.03333333333333333, "cityMinutesPerSimulationSecond": 0.5, "speeds": [1, 2, 5, 10], "initialPrivateVehicles": 260, "baseDensityRange": [200, 700], "queueCapacity": 180 },
+  "weatherSpeedMultiplier": { "clear": 1, "rain": 0.78, "fog": 0.66, "snow": 0.5 },
+  "costs": { "road": 2500, "removeRoad": 250, "busLane": 1200, "signal": 450, "stop": 600, "speedLimit": 150, "repair": 750, "emergency": 350, "bus": 7000, "tram": 16000, "metro": 30000 },
+  "scenarios": ["sandbox", "gridlock", "transit", "snow"],
+  "resources": { "networkRequests": false, "rendering": "Canvas 2D", "audio": "Web Audio synthesised noise", "persistence": "localStorage and JSON files" }
+}

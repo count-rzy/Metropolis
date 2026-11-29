@@ -1,0 +1,120 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const root = path.join(__dirname, '..');
+const fixture = require('./dom-fixture.cjs')(path.join(root, 'index.html'));
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+for (const script of html.matchAll(/<script src="([^"]+)"/g)) vm.runInThisContext(fs.readFileSync(path.join(root, script[1]), 'utf8'), { filename: script[1] });
+const app = global.app, M = global.Metro;
+const target = dataset => ({ dataset });
+async function main() {
+  assert.ok(app && app.renderer && app.sim.traffic.vehicles.length >= 260);
+  app.frame(100); app.frame(200); assert.ok(fixture.operations() > 5000); console.log('PASS file-script startup and finite Canvas geometry');
+  for (const page of ['overview', 'network', 'build', 'analytics', 'events']) { await app.ui.action('page', target({ page })); assert.ok(document.getElementById('sidebar').textContent.length > 60); app.renderer.draw(); }
+  await app.ui.action('menu'); assert.ok(app.ui.modal.open);
+  const analyticsItem = document.querySelector('[data-page="analytics"]'); assert.ok(analyticsItem); await app.ui.action('page', analyticsItem);
+  assert.equal(app.ui.page, 'analytics'); assert.ok(!app.ui.modal.open);
+  console.log('PASS navigation panels, secondary menu navigation and map rendering');
+  const paused = app.sim.paused; await app.ui.action('pause'); assert.notEqual(app.sim.paused, paused);
+  const timeSpeed = document.getElementById('time-speed'); timeSpeed.value = '10'; app.ui.change(timeSpeed); assert.equal(app.sim.speed, 10); await app.ui.action('pause');
+  for (const layer of ['city', 'traffic', 'transit', 'passengers']) { const selector = document.getElementById('map-layer'); selector.value = layer; app.ui.change(selector); app.renderer.draw(); assert.equal(app.renderer.layer, layer); }
+  console.log('PASS pause, speed and all four data layers');
+  const routes = app.sim.world.routes.length, routeBudget = app.sim.budget;
+  await app.ui.action('new-route'); assert.equal(app.ui.routeDraft.step, 1); assert.ok(document.body.classList.contains('route-planning')); assert.ok(!app.ui.modal.open);
+  await app.ui.action('route-next'); assert.equal(app.ui.routeDraft.step, 1);
+  for (const id of [0, 2]) { const node = app.sim.world.nodes[app.sim.world.stops.find(stop => stop.id === id).node]; app.mapClick({ x: node.x - 20, y: node.y + 20 }); }
+  assert.deepEqual(app.ui.routeDraft.stops, [0, 2]); app.renderer.draw(); assert.ok(app.renderer.routePreview.valid);
+  await app.ui.action('save-route'); assert.equal(app.sim.world.routes.length, routes);
+  await app.ui.action('route-next'); assert.equal(app.ui.routeDraft.step, 2); assert.equal(app.sim.budget, routeBudget);
+  const find = app.sim.traffic.pathfinder.find; app.sim.traffic.pathfinder.find = () => [];
+  await app.ui.action('route-next'); assert.equal(app.ui.routeDraft.step, 2); assert.equal(app.sim.budget, routeBudget); app.sim.traffic.pathfinder.find = find;
+  const draftOptions = document.querySelector('[data-draft-settings]'); draftOptions.open = true;
+  let mode = document.getElementById('line-mode'); mode.value = 'tram'; app.ui.change(mode); assert.equal(app.ui.routeDraft.mode, 'tram'); assert.ok(document.querySelector('[data-draft-settings]').hasAttribute('open'));
+  mode = document.getElementById('line-mode'); mode.value = 'bus'; app.ui.change(mode);
+  const name = document.getElementById('line-name'); name.value = 'Runtime line'; app.ui.input(name);
+  const beforeClick = [...app.ui.routeDraft.stops]; app.mapClick({ x: 0, y: 0 }); assert.deepEqual(app.ui.routeDraft.stops, beforeClick);
+  await app.ui.action('route-back'); assert.equal(app.ui.routeDraft.step, 1); assert.equal(app.ui.routeDraft.name, 'Runtime line');
+  await app.ui.action('route-next'); await app.ui.action('route-next'); assert.equal(app.ui.routeDraft.step, 3); assert.equal(app.sim.budget, routeBudget);
+  app.sim.budget = 1; await app.ui.action('save-route'); assert.equal(app.sim.world.routes.length, routes); assert.equal(app.ui.routeDraft.step, 3); assert.equal(app.sim.budget, 1); app.sim.budget = routeBudget;
+  await app.ui.action('save-route'); assert.equal(app.sim.world.routes.length, routes + 1); assert.equal(app.sim.budget, routeBudget - 7000); assert.equal(app.sim.world.routes.at(-1).name, 'Runtime line'); assert.equal(app.renderer.routePreview, null); assert.ok(!document.body.classList.contains('route-planning'));
+  console.log('PASS three-step route creation, map picking, preview, back and final-only purchase');
+  const beforeCancel = app.sim.budget, oldLayer = app.renderer.layer;
+  await app.ui.action('new-route'); await app.ui.action('draft-stop', target({ id: '0' })); await app.ui.action('cancel-route');
+  assert.equal(app.sim.budget, beforeCancel); assert.equal(app.renderer.layer, oldLayer); assert.equal(app.renderer.tool, 'inspect'); assert.equal(app.renderer.routePreview, null);
+  await app.ui.action('new-route'); await app.ui.action('page', target({ page: 'overview' })); assert.equal(app.ui.routeDraft, null);
+  await app.ui.action('new-route'); app.keydown({ target: { tagName: 'INPUT' }, key: 'Escape', preventDefault() {} }); assert.equal(app.ui.routeDraft, null); assert.equal(app.sim.budget, beforeCancel);
+  console.log('PASS wizard cancellation restores map, budget and navigation');
+  const route = app.sim.world.routes.at(-1); await app.ui.action('select-route', target({ id: String(route.id) })); assert.ok(document.getElementById('route-fleet'));
+  await app.ui.action('edit-route', target({ id: String(route.id) })); await app.ui.action('draft-stop', target({ id: '3' })); await app.ui.action('save-route'); assert.equal(route.stops.length, 3);
+  for (const selection of [{ type: 'vehicle', id: app.sim.traffic.vehicles[0].id }, { type: 'stop', id: 0 }, { type: 'edge', id: 0 }, { type: 'node', id: 0 }, { type: 'block', id: 0 }]) { app.renderer.selected = selection; app.ui.renderInspector(); app.ui.update(); app.renderer.draw(); }
+  console.log('PASS route edits and all object inspectors');
+  const freeNode = app.sim.world.nodes.find(node => !app.sim.world.stops.some(stop => stop.node === node.id));
+  app.renderer.tool = 'stop'; app.addStop(freeNode.id); const newStop = app.sim.world.stops.at(-1);
+  assert.equal(app.renderer.tool, 'inspect'); assert.ok(document.querySelector('[data-action="add-to-route"]'));
+  await app.ui.action('add-to-route', target({ id: String(newStop.id) })); assert.ok(app.ui.modal.open);
+  await app.ui.action('append-route-stop', target({ id: String(newStop.id), route: String(route.id) })); assert.ok(route.stops.includes(newStop.id));
+  await app.ui.action('add-to-route', target({ id: String(newStop.id) })); await app.ui.action('route-from-stop', target({ id: String(newStop.id) })); assert.deepEqual(app.ui.routeDraft.stops, [newStop.id]); await app.ui.action('cancel-route');
+  console.log('PASS new-stop follow-up appends an existing route or seeds a new one');
+  app.ui.openSettings(); const weather = document.getElementById('weather-setting'); weather.value = 'rain'; app.ui.change(weather); assert.equal(app.sim.weather, 'rain');
+  for (const lang of ['en', 'ru']) { M.lang = lang; app.ui.render(); app.ui.openSettings(); app.renderer.draw(); assert.equal(document.documentElement.lang, lang); }
+  app.ui.closeModal(); console.log('PASS settings, weather and both localisations');
+  app.ui.openSettings(); assert.ok(document.getElementById('density-setting').closest('details')); assert.ok(!document.getElementById('density-setting').closest('details').hasAttribute('open')); app.ui.closeModal();
+  const originalName = route.name; route.name = '<img src=x onerror=alert(1)>'; app.ui.page = 'network'; app.ui.renderPanel();
+  assert.ok(!app.ui.sidebar.querySelector('img')); assert.ok(app.ui.sidebar.innerHTML.includes('&lt;img')); route.name = originalName;
+  app.sim.messages.unshift({ key: '<svg onload=alert(1)>', detail: '<img src=x>', time: 0, level: 'info' }); assert.ok(app.ui.logsHTML().includes('&lt;svg')); app.sim.messages.shift();
+  console.log('PASS advanced settings collapse and imported text is HTML escaped');
+  await app.ui.action('page', target({ page: 'build' }));
+  for (const tool of ['road', 'close', 'buslane', 'signal', 'stop', 'speed', 'bulldoze']) { await app.ui.action('tool', target({ tool })); assert.equal(app.renderer.tool, tool); assert.ok(!document.getElementById('tool-banner').hidden); }
+  const road = app.sim.world.edges.find(e => !e.built), a = app.sim.world.nodes[road.a], b = app.sim.world.nodes[road.b]; app.renderer.tool = 'road'; app.mapClick({ x: (a.x + b.x) / 2, y: a.y }); assert.ok(road.built);
+  await app.ui.action('end-tool'); assert.equal(app.renderer.tool, 'inspect'); assert.ok(document.getElementById('tool-banner').hidden);
+  const stillUnbuilt = app.sim.world.edges.find(e => !e.built), n1 = app.sim.world.nodes[stillUnbuilt.a], n2 = app.sim.world.nodes[stillUnbuilt.b], afterBuild = app.sim.budget;
+  app.mapClick({ x: (n1.x + n2.x) / 2, y: n1.y }); assert.ok(!stillUnbuilt.built); assert.equal(app.sim.budget, afterBuild);
+  const beforeSpace = app.sim.paused; app.keydown({ target: { tagName: 'BUTTON' }, code: 'Space', key: ' ', preventDefault: () => assert.fail('button activation must remain native') }); assert.equal(app.sim.paused, beforeSpace);
+  console.log('PASS construction, Done returns to safe inspection, keyboard button activation');
+  const event = app.sim.createEvent('accident'); app.ui.page = 'events'; app.ui.renderPanel(); assert.ok(document.getElementById('events-list').textContent.includes(M.t('accident'))); await app.ui.action('resolve-event', target({ id: event.id })); assert.ok(event.resolved);
+  console.log('PASS incident creation, rendering and resolution');
+  app.ui.openSaves(); const budget = app.sim.budget; await app.ui.action('save-slot', target({ slot: '1' })); assert.ok(M.Storage.list()['1']); app.sim.budget = 17; await app.ui.action('load-slot', target({ slot: '1' })); assert.equal(app.sim.budget, budget);
+  console.log('PASS local save/load through UI action handlers');
+  assert.ok(!/<script[^>]+(?:https?:)?\/\//i.test(html)); for (const asset of html.matchAll(/(?:src|href)="([^"]+)"/g)) if (!asset[1].startsWith('#')) assert.ok(fs.existsSync(path.join(root, asset[1])), `Missing ${asset[1]}`);
+  console.log(`PASS all entry-point assets are local. ${fixture.operations()} Canvas operations exercised. Layout and browser APIs require manual browser acceptance.`);
+  const renderer = app.renderer;
+  renderer.stopMotion(); renderer.camera = { x: 1100, y: 800, zoom: .66 };
+  const cursor = { x: 350, y: 280 }, anchor = renderer.screenToWorld(cursor.x, cursor.y);
+  renderer.zoom(1.8, cursor); assert.equal(renderer.camera.zoom, .66);
+  for (let i = 0; i < 120; i++) { renderer.updateMotion(1 / 60); assert.ok(M.dist(anchor, renderer.screenToWorld(cursor.x, cursor.y)) < .001); }
+  assert.ok(Math.abs(renderer.camera.zoom - .66 * 1.8) < .001);
+  const coast = hz => { renderer.stopMotion(); renderer.camera = { x: 1100, y: 800, zoom: .8 }; renderer.glide(400, -200); for (let i = 0; i < hz * 2; i++) renderer.updateMotion(1 / hz); return { ...renderer.camera }; };
+  assert.ok(M.dist(coast(30), coast(120)) < .00001);
+  renderer.setReducedMotion(true); renderer.flyTo(600, 700, .9); assert.equal(renderer.camera.x, 600); assert.equal(renderer.camera.zoom, .9); assert.equal(renderer.cameraGoal, null);
+  renderer.glide(500, 0); assert.equal(renderer.panVelocity.x, 0); renderer.setLayer('city'); assert.equal(renderer.layerFade, null);
+  const originalRect = renderer.canvas.getBoundingClientRect;
+  renderer.canvas.getBoundingClientRect = () => ({ width: 320, height: 480 }); renderer.resize(); renderer.fit();
+  assert.ok(renderer.camera.zoom * 2400 <= 320); assert.ok(renderer.camera.zoom * 1800 <= 480);
+  renderer.canvas.getBoundingClientRect = originalRect; renderer.resize(); renderer.setReducedMotion(false); renderer.stopMotion();
+  const selectedVehicle = app.sim.traffic.vehicles[0], point = app.sim.traffic.point(selectedVehicle);
+  renderer.previousVehicles.set(selectedVehicle.id, { x: point.x - 2, y: point.y - 4, angle: point.angle - .1 });
+  const interpolated = renderer.vehiclePoint(selectedVehicle, .5);
+  assert.ok(Math.abs(interpolated.x - (point.x - 1)) < 1e-8); assert.ok(Math.abs(interpolated.y - (point.y - 2)) < 1e-8); renderer.draw(.5);
+  console.log('PASS anchored zoom, frame-rate-independent inertia, reduced motion, mobile fit and vehicle interpolation');
+  renderer.selected = { type: 'vehicle', id: selectedVehicle.id }; app.ui.renderInspector();
+  const speedNode = document.querySelector('[data-bind="objectSpeed"]'), previousSpeed = selectedVehicle.speed;
+  selectedVehicle.speed = 12; app.ui.renderInspector(); app.ui.update();
+  assert.equal(document.querySelector('[data-bind="objectSpeed"]'), speedNode); assert.equal(speedNode.textContent, `${M.num(12 * 1.28)} ${M.t('kmh')}`);
+  selectedVehicle.speed = previousSpeed;
+  await app.ui.action('close-inspector'); assert.equal(renderer.selected, null); assert.equal(document.getElementById('minimap'), app.ui.mini);
+  console.log('PASS inspector values update without recreating focused controls or mini map');
+  const originalDraw = app.renderer.draw, originalUpdate = app.ui.update, originalInspector = app.ui.renderInspector;
+  app.renderer.draw = () => {}; app.ui.update = () => {}; app.ui.renderInspector = () => {};
+  function atRate(hz) {
+    app.setSimulation(new M.Simulation()); app.accumulator = 0; app.last = 1;
+    for (let i = 1; i <= hz * 3; i++) app.frame(1 + i * 1000 / hz);
+    return { elapsed: app.sim.elapsed, point: app.sim.traffic.point(app.sim.traffic.vehicles[0]) };
+  }
+  const slow = atRate(30), fast = atRate(120);
+  assert.ok(Math.abs(slow.elapsed - fast.elapsed) <= 1 / 30 + 1e-6); assert.ok(M.dist(slow.point, fast.point) < 2);
+  app.sim.paused = true; const beforePause = app.sim.elapsed; app.frame(app.last + 100); assert.equal(app.sim.elapsed, beforePause);
+  app.renderer.draw = originalDraw; app.ui.update = originalUpdate; app.ui.renderInspector = originalInspector;
+  console.log('PASS actual application frame loop at 30/120 Hz and paused-time invariance');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

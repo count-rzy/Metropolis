@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1b2927">
+  <meta name="description" content="METROPOLIS — автономный симулятор городской транспортной сети. Стройте маршруты, управляйте движением, развивайте город.">
+  <title>METROPOLIS — Urban Transport Simulator</title>
+  <link rel="icon" href="assets/icons/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" data-action="home" aria-label="METROPOLIS"><img src="assets/icons/mark.svg" alt="" width="38" height="38"><div><strong>METROPOLIS<span class="brand-dot">®</span></strong><small data-i18n="subtitle"></small></div></a>
+    <nav class="primary-nav" id="navigation" aria-label="Navigation"></nav>
+    <div class="treasury"><span class="treasury-icon" data-icon="wallet"></span><div><small data-i18n="budget"></small><strong data-bind="budget"></strong></div></div>
+    <button class="menu-button" data-action="menu"><span data-icon="menu"></span><span data-i18n="menu"></span></button>
+  </header>
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="City controls"></aside>
+    <main class="map-stage" id="map-stage">
+      <canvas id="city-canvas" tabindex="0" aria-label="Interactive city map"></canvas>
+      <div class="map-heading"><h1 data-i18n="map"></h1><span data-bind="scenario"></span></div>
+      <div class="map-metrics"><div><span data-i18n="vehiclesShort"></span><strong data-bind="active">0</strong></div><div><span data-i18n="speed"></span><strong><b data-bind="avgSpeed">0</b><em data-i18n="kmh"></em></strong></div><div><span data-i18n="congestionShort"></span><strong><b data-bind="congestion">0</b><em>%</em></strong></div></div>
+      <div class="pause-badge" id="pause-badge" hidden data-i18n="paused"></div>
+      <div class="tool-banner" id="tool-banner" hidden></div>
+      <div class="layer-switch" id="layers"></div>
+      <details class="map-overview" open><summary data-i18n="miniMap"></summary><div id="minimap-mount"></div></details>
+      <div class="map-bottom"><div class="map-scale"><span></span><small>160 <span data-i18n="meters"></span></small></div><span class="map-hint" data-i18n="cameraHint"></span><div class="zoom-controls"><button data-action="zoom-out" data-title="zoomOut" data-icon="minus"></button><span id="zoom-value">66%</span><button data-action="zoom-in" data-title="zoomIn" data-icon="plus"></button><button class="fit-button" data-action="fit"><span data-icon="fit"></span><span data-i18n="fit"></span></button></div></div>
+    </main>
+    <aside class="inspector" id="inspector" aria-label="Object inspector"></aside>
+  </div>
+  <footer class="timebar"><button class="weather-status" data-action="settings" data-title="weather"><span id="weather-icon"></span><span><strong data-bind="weather"></strong><small data-bind="trafficPeriod"></small></span></button><div class="time-controls"><button class="play-button" data-action="pause" id="pause-button"></button><div class="clock"><strong data-bind="time">08:15</strong><small><span data-i18n="day"></span> <span data-bind="day">1</span></small></div><div class="speed-controls" id="speed-controls"></div></div><div class="footer-status"><span class="live-dot"></span><span data-bind="runState"></span></div></footer>
+  <div class="toast-stack" id="toasts" role="status" aria-live="polite"></div>
+  <dialog id="modal"><div id="modal-content"></div></dialog>
+  <input id="import-file" type="file" accept=".json,application/json" hidden>
+  <script src="js/utils/utils.js"></script>
+  <script src="js/ui/i18n.js"></script>
+  <script src="js/city/world.js"></script>
+  <script src="js/transport/pathfinder.js"></script>
+  <script src="js/transport/traffic.js"></script>
+  <script src="js/simulation/simulation.js"></script>
+  <script src="js/core/storage.js"></script>
+  <script src="js/core/audio.js"></script>
+  <script src="js/city/renderer.js"></script>
+  <script src="js/ui/ui.js"></script>
+  <script src="js/core/app.js"></script>
+</body>
+</html>
